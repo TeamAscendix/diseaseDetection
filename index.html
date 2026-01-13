@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Human Disease Detection System</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 800px;
+      margin: 30px auto;
+      padding: 0 20px;
+      background: #f7f9fc;
+      color: #333;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .symptom-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .symptom-list label {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+    }
+    button {
+      padding: 10px 20px;
+      margin-right: 10px;
+      cursor: pointer;
+      border: none;
+      border-radius: 5px;
+      font-size: 16px;
+      background-color: #007bff;
+      color: white;
+    }
+    button.reset-btn {
+      background-color: #dc3545;
+    }
+    .results {
+      margin-top: 30px;
+    }
+    .result-item {
+      margin-bottom: 15px;
+    }
+    .bar-container {
+      background: #ddd;
+      border-radius: 5px;
+      height: 20px;
+      width: 100%;
+      margin-top: 5px;
+      overflow: hidden;
+    }
+    .bar {
+      height: 100%;
+      text-align: right;
+      padding-right: 5px;
+      color: white;
+      font-weight: bold;
+      line-height: 20px;
+    }
+    .high { background-color: #dc3545; }
+    .medium { background-color: #ffc107; color: black; }
+    .low { background-color: #28a745; }
+  </style>
+</head>
+<body>
+
+<h1>Human Disease Detection System</h1>
+
+<div class="symptom-list" id="symptomList"></div>
+
+<div>
+  <button id="analyzeBtn">Analyze</button>
+  <button class="reset-btn" id="resetBtn">Reset</button>
+</div>
+
+<div class="results" id="results"></div>
+
+<script type="module">
+
+// -------------------- DiseaseDetector JS --------------------
+export const DiseaseDetector = {
+  diseaseSymptoms: {
+    "Common Cold": { runny_nose:0.9, sneezing:0.8, sore_throat:0.7, cough:0.6, mild_fever:0.5, fatigue:0.4 },
+    "Influenza (Flu)": { high_fever:0.9, body_aches:0.8, fatigue:0.8, cough:0.7, headache:0.7, sore_throat:0.5, chills:0.6 },
+    "COVID-19": { fever:0.8, dry_cough:0.8, fatigue:0.7, loss_of_taste:0.9, loss_of_smell:0.9, shortness_of_breath:0.7, body_aches:0.6 },
+    "Allergic Rhinitis": { sneezing:0.9, runny_nose:0.9, itchy_eyes:0.8, nasal_congestion:0.8, watery_eyes:0.7 },
+    "Migraine": { severe_headache:0.9, nausea:0.7, sensitivity_to_light:0.8, sensitivity_to_sound:0.7, visual_disturbances:0.6 },
+    "Gastroenteritis": { diarrhea:0.9, nausea:0.8, vomiting:0.8, abdominal_pain:0.7, mild_fever:0.5, dehydration:0.6 },
+    "Pneumonia": { persistent_cough:0.9, high_fever:0.8, chest_pain:0.8, shortness_of_breath:0.8, fatigue:0.6, sweating:0.5 },
+    "Asthma": { wheezing:0.9, shortness_of_breath:0.9, chest_tightness:0.8, cough:0.7, difficulty_breathing:0.8 },
+    "Urinary Tract Infection": { painful_urination:0.9, frequent_urination:0.8, lower_abdominal_pain:0.7, cloudy_urine:0.7, mild_fever:0.5 },
+    "Diabetes (Type 2)": { frequent_urination:0.8, excessive_thirst:0.8, increased_hunger:0.7, fatigue:0.7, blurred_vision:0.6, slow_healing:0.6 }
+  },
+
+  allSymptoms: function() {
+    const symptoms = new Set();
+    Object.values(this.diseaseSymptoms).forEach(d => Object.keys(d).forEach(s => symptoms.add(s)));
+    return Array.from(symptoms).sort();
+  },
+
+  calculateDiseaseProbability: function(userSymptoms) {
+    const results = {};
+    for (const [disease, symptoms] of Object.entries(this.diseaseSymptoms)) {
+      let score = 0;
+      let matched = 0;
+      userSymptoms.forEach(symptom => {
+        if (symptoms[symptom]) {
+          score += symptoms[symptom];
+          matched++;
+        }
+      });
+      if (matched > 0) {
+        const maxScore = Object.values(symptoms).reduce((a,b)=>a+b,0);
+        const probability = (score / maxScore) * 100;
+        results[disease] = { probability, matched_symptoms: matched, total_symptoms: Object.keys(symptoms).length };
+      }
+    }
+    return results;
+  },
+
+  getTopResults: function(userSymptoms, topN=5) {
+    const results = this.calculateDiseaseProbability(userSymptoms);
+    const sorted = Object.entries(results).sort((a,b)=>b[1].probability - a[1].probability);
+    return sorted.slice(0, topN).map(([disease, data]) => {
+      let confidence = data.probability >= 70 ? "HIGH" :
+                       data.probability >= 40 ? "MEDIUM" : "LOW";
+      return {
+        disease,
+        probability: Math.round(data.probability * 10)/10,
+        confidence,
+        matched_symptoms: data.matched_symptoms,
+        total_symptoms: data.total_symptoms
+      };
+    });
+  }
+};
+
+// -------------------- Frontend logic --------------------
+const symptomListDiv = document.getElementById("symptomList");
+const resultsDiv = document.getElementById("results");
+
+// Populate all symptoms as checkboxes
+DiseaseDetector.allSymptoms().forEach(symptom => {
+  const label = document.createElement("label");
+  label.innerHTML = `<input type="checkbox" value="${symptom}"> ${symptom.replace('_',' ')}`;
+  symptomListDiv.appendChild(label);
+});
+
+document.getElementById("analyzeBtn").addEventListener("click", () => {
+  const selectedSymptoms = Array.from(document.querySelectorAll('input[type="checkbox"]:checked'))
+                                .map(cb => cb.value);
+  if (selectedSymptoms.length === 0) {
+    resultsDiv.innerHTML = "Please select at least one symptom.";
+    return;
+  }
+  const results = DiseaseDetector.getTopResults(selectedSymptoms);
+
+  resultsDiv.innerHTML = results.map(r => {
+    let barClass = r.confidence.toLowerCase(); // high/medium/low
+    return `
+      <div class="result-item">
+        <strong>${r.disease}</strong> - ${r.probability}% (${r.confidence})<br>
+        <div class="bar-container">
+          <div class="bar ${barClass}" style="width:${r.probability}%">${r.probability}%</div>
+        </div>
+      </div>
+    `;
+  }).join("");
+});
+
+document.getElementById("resetBtn").addEventListener("click", () => {
+  document.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+  resultsDiv.innerHTML = "";
+});
+
+</script>
+
+<div style="margin-top: 40px; padding: 15px; background-color: #fff3cd; border-left: 5px solid #ffc107; color: #856404; border-radius: 5px;">
+  <strong>Medical Disclaimer</strong><br>
+  This is an educational tool and <strong>NOT</strong> a substitute for professional medical diagnosis. 
+  The results provided are probability-based estimates and should not be used for self-diagnosis or treatment decisions. 
+  Please consult a qualified healthcare provider for accurate diagnosis and treatment of any health concerns.
+</div>
+
+</body>
+</html>
